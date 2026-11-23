@@ -1,100 +1,93 @@
-"""The only file you need to change.
+"""Équipe 09 · calcul sur le serveur HABS (ou en local).
 
-This one is the notebook's example feature, run over many recordings instead
-of one: load a resting-state recording with the dataset's own loader, take the
-Welch power spectrum of every electrode, and integrate 8-12 Hz to get absolute
-alpha power in uV^2. Explore in starting_notebooks/bdf_exploration.ipynb, then
-change this file -- it is the same computation, so the numbers agree.
+Pour chaque participant d'une tranche : découpe repos + vidéos (src/donnees.py), calcule
+les mesures de chaque segment, et écrit une ligne par segment dans un fichier .csv.
 
-It is a starting point, not a suggestion about what to study.
+* Les mesures viennent de ``src/features_eeg.py`` (P2) et ``src/features_corps.py`` (P3).
+  Tant que ces fichiers n'existent pas, seules quelques mesures de contrôle sont calculées.
+* Un job dure 1 h maximum : on traite une **tranche** de participants (PREMIER → DERNIER)
+  et on s'arrête proprement avant la limite. Changer la tranche, commit, push, puis
+  Actions → HABS → Run workflow.
+
+En local :  habs run --data ../data --out ./out     (dossier data hors du repo)
 """
 
 import sys
+import time
+import traceback
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-#: The loader that comes with the notebook travels with your job, because
-#: `habs submit` uploads this repository. It reads the .record_map beside a
-#: recording, so it knows which of the 84 channels are electrodes and which
-#: are ECG, respiration, skin conductance or gaze -- and it puts the 166 Hz
-#: gaze samples on the same timeline as the 1 kHz signals.
-sys.path.insert(0, str(Path(__file__).resolve().parent / "starting_notebooks"))
-from bdf_loader import load_bdf  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from src.donnees import charger_labels, charger_segments, lister_participants  # noqa: E402
 
-#: BDF headers do not agree on a unit. MNE wants volts.
-TO_VOLTS = {"V": 1.0, "mV": 1e-3, "uV": 1e-6, "µV": 1e-6, "μV": 1e-6, "nV": 1e-9}
-
-BAND = (8.0, 12.0)          # alpha
-RECORDINGS = 3              # raise it once you know how long yours take
+# ---- tranche de participants à traiter (ordre alphabétique des dossiers CURATED/P*)
+PREMIER = 0          # index du premier participant
+DERNIER = 80         # index exclu ; 0 → 80, puis 80 → 160, 160 → 240, 240 → 400
+LIMITE_S = 50 * 60   # on arrête de commencer de nouveaux participants après 50 min
 
 
-def alpha_power(bdf: Path) -> pd.DataFrame:
-    """Absolute alpha power per electrode, in uV^2. Notebook section 6."""
-    import mne
-    from scipy.integrate import trapezoid
+def _mesures_controle(seg) -> dict:
+    """Mesures simples, utilisées tant que P2/P3 n'ont pas livré leurs fonctions."""
+    return {"gsr_moyenne": float(np.mean(seg.gsr)),
+            "gsr_pente": float(np.polyfit(np.arange(seg.n_samples) / seg.fs, seg.gsr, 1)[0]),
+            "resp_ecart_type": float(np.std(seg.resp))}
 
-    raw, signals, channels = load_bdf(bdf)
-    electrodes = channels.loc[channels.mne_type == "eeg", "bdf_label"].tolist()
-    units = channels.set_index("bdf_label")["header_unit"].to_dict()
-    rate = float(raw.info["sfreq"])
 
-    volts = np.vstack([signals[ch].to_numpy() * TO_VOLTS[units[ch]] for ch in electrodes])
-    eeg = mne.io.RawArray(volts, mne.create_info(electrodes, rate, "eeg"), verbose="ERROR")
-
-    # A two-second window: long enough to resolve the alpha peak, short enough
-    # that Welch averages over many of them.
-    window = min(round(2 * rate), eeg.n_times)
-    spectrum = eeg.compute_psd(method="welch", fmin=0.5, fmax=min(48.0, rate / 2),
-                               n_fft=window, n_per_seg=window, n_overlap=window // 2,
-                               verbose=False)
-    psd, freqs = spectrum.get_data(return_freqs=True)
-    psd = psd * 1e12                                   # V^2/Hz -> uV^2/Hz
-    band = (freqs >= BAND[0]) & (freqs <= BAND[1])
-
-    return pd.DataFrame({
-        "channel": electrodes,
-        "alpha_uV2": trapezoid(psd[:, band], x=freqs[band], axis=1),
-        "seconds": eeg.n_times / rate,
-    })
+def _fonctions_mesures():
+    """Les fonctions disponibles : celles de P2/P3 si elles existent."""
+    fonctions = []
+    try:
+        from src.features_eeg import features_eeg
+        fonctions.append(lambda s: features_eeg(s.eeg, s.fs, s.eeg_names))
+    except ImportError:
+        print("src/features_eeg.py absent : pas de mesures EEG")
+    try:
+        from src.features_corps import features_ecg, features_gsr, features_resp
+        fonctions += [lambda s: features_ecg(s.ecg, s.fs),
+                      lambda s: features_gsr(s.gsr, s.fs),
+                      lambda s: features_resp(s.resp, s.fs)]
+    except ImportError:
+        print("src/features_corps.py absent : mesures de contrôle seulement")
+        fonctions.append(_mesures_controle)
+    return fonctions
 
 
 def process(data_dir: Path, out_dir: Path) -> None:
-    """Read recordings from data_dir, write your results into out_dir.
+    debut = time.time()
+    labels = charger_labels(data_dir)
+    participants = lister_participants(data_dir)[PREMIER:DERNIER]
+    fonctions = _fonctions_mesures()
+    print(f"{len(participants)} participants dans la tranche {PREMIER}-{DERNIER}")
 
-    data_dir is the dataset root, read-only and identical for every team:
-    data_dir/CURATED/P001/..., and on the platform also labels_train.csv,
-    markers.csv and participants_train.csv. Anything you write into out_dir
-    is kept.
+    lignes, erreurs = [], []
+    for i, pid in enumerate(participants):
+        if time.time() - debut > LIMITE_S:
+            print(f"limite de temps : arrêt avant {pid}")
+            erreurs.append({"participant_id": pid, "erreur": "non traité (temps)"})
+            continue
+        try:
+            for seg in charger_segments(pid, data_dir, labels):
+                ligne = {"participant_id": pid, "day": seg.day, "kind": seg.kind,
+                         "marker_id": seg.marker_id, "video": seg.video,
+                         "onset_s": seg.onset_s, "valence": seg.valence,
+                         "arousal": seg.arousal, "emotion": seg.emotion}
+                for f in fonctions:
+                    try:
+                        ligne.update(f(seg))
+                    except Exception as e:  # une mesure ratée ne doit pas tout arrêter
+                        ligne[f"erreur_{len(ligne)}"] = repr(e)[:200]
+                lignes.append(ligne)
+        except Exception as e:
+            traceback.print_exc()
+            erreurs.append({"participant_id": pid, "erreur": repr(e)[:300]})
+        print(f"[{i + 1}/{len(participants)}] {pid} ok · {time.time() - debut:.0f} s", flush=True)
 
-    The same code runs against sample/, which has the same layout.
-    """
-    # Named rather than globbed over everything. The dataset is 351 GB: the
-    # emotion-video recordings are 150-280 MB each, resting-state about 20.
-    recordings = sorted(data_dir.glob("CURATED/P*/P*_task-resting-state_*.bdf"))
-    print(f"{len(recordings)} resting-state recording(s) found; "
-          f"using up to {RECORDINGS}")
-
-    per_channel, summary = [], []
-    for bdf in recordings[:RECORDINGS]:
-        table = alpha_power(bdf)
-        table.insert(0, "recording", bdf.stem)
-        per_channel.append(table)
-
-        strongest = table.loc[table.alpha_uV2.idxmax()]
-        summary.append({
-            "recording": bdf.stem,
-            "participant": bdf.parent.name,
-            "seconds": round(float(table.seconds.iloc[0]), 1),
-            "electrodes": len(table),
-            "alpha_uV2_mean": float(table.alpha_uV2.mean()),
-            "strongest_channel": strongest.channel,
-            "strongest_uV2": float(strongest.alpha_uV2),
-        })
-        print(f"  {bdf.stem}: {summary[-1]['alpha_uV2_mean']:.1f} uV^2 mean, "
-              f"strongest {strongest.channel} at {strongest.alpha_uV2:.1f}")
-
-    pd.DataFrame(summary).to_csv(out_dir / "alpha.tsv", sep="\t", index=False)
-    pd.concat(per_channel).to_csv(out_dir / "alpha_by_channel.tsv", sep="\t", index=False)
-    print(f"\nwrote alpha.tsv ({len(summary)} recordings) and alpha_by_channel.tsv")
+    nom = f"features_{PREMIER:03d}_{DERNIER:03d}"
+    pd.DataFrame(lignes).to_csv(Path(out_dir) / f"{nom}.csv", index=False)
+    pd.DataFrame(erreurs, columns=["participant_id", "erreur"]).to_csv(
+        Path(out_dir) / f"{nom}_erreurs.csv", index=False)
+    print(f"écrit {nom}.csv ({len(lignes)} lignes, {len(erreurs)} erreurs) "
+          f"en {time.time() - debut:.0f} s")
