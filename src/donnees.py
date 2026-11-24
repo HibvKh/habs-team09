@@ -178,6 +178,8 @@ def charger_segments(participant_id: str, data_dir: Path, labels: pd.DataFrame |
     if labels is None:
         labels = charger_labels(data_dir)
     lab_p = labels[labels["participant_id"] == participant_id]
+    lab_sans_jour = lab_p[lab_p["day"].isna()]
+    deja_utilisees: set = set()
 
     segments: list[Segment] = []
     for day in (jours or lister_jours(participant_id, data_dir, source)):
@@ -219,6 +221,15 @@ def charger_segments(participant_id: str, data_dir: Path, labels: pd.DataFrame |
             note = lab_j.loc[ev["marker_id"]] if ev["marker_id"] in lab_j.index else None
             if note is not None and isinstance(note, pd.DataFrame):
                 note = note.iloc[0]
+            if note is None:
+                # Certaines lignes de labels n'ont pas de jour (ex. P042, P103) : on les
+                # rattache par marqueur ET nom de vidéo, chaque ligne une seule fois.
+                cand = lab_sans_jour[(lab_sans_jour["start_marker"] == ev["marker_id"])
+                                     & (lab_sans_jour["video"] == ev["media_file"])
+                                     & ~lab_sans_jour.index.isin(deja_utilisees)]
+                if len(cand):
+                    note = cand.iloc[0]
+                    deja_utilisees.add(cand.index[0])
             if note is None or pd.isna(note["rating_valence"]):
                 n_sans_note += 1
                 if not garder_non_notees:
