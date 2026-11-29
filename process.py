@@ -25,8 +25,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from src.donnees import charger_labels, charger_segments, lister_participants  # noqa: E402
 
 # ---- tranche de participants à traiter (ordre alphabétique des dossiers CURATED/P*)
-PREMIER = 80         # index du premier participant
-DERNIER = 240        # index exclu ; fait : 0 → 80 (14 min) ; puis 80 → 240, 240 → 400
+PREMIER = 240        # index du premier participant
+DERNIER = 400        # index exclu ; fait : 0 → 80 (14 min), 80 → 240 (39 min) ; dernière : 240 → fin
 LIMITE_S = 50 * 60   # on arrête de commencer de nouveaux participants après 50 min
 
 
