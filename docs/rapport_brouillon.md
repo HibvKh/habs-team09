@@ -2,8 +2,12 @@
 
 > À recopier dans le PDF final (2 à 5 pages + au moins 2 figures).
 > Encore à écrire : **2.3 EEG (P2)**, **2.4 Corps (P3)**, **Introduction** et **Discussion** (tous ;
-> des idées sont déjà notées). Tous les chiffres viennent de `resultats/*.csv` et de
-> `python -m src.modeles`.
+> des idées sont déjà notées). **Abstract, 2.5, Résultats et légendes des figures (P4) : prêts.**
+> Tous les chiffres viennent de `resultats/*.csv` et de `python -m src.modeles`, sauf ceux des
+> notes (3.1), qui viennent de `notebooks/01_explorer_labels.ipynb`.
+> **À faire avant le PDF** : lancer `python -m src.modeles ../data/resultats --controles` et
+> vérifier les chiffres « 50 % → 47 % » avec `resultats/variance_personne.csv` (ce calcul n'était
+> pas encore dans le code).
 
 **Titre proposé :** *Le repos personnel aide-t-il à prédire la valence et l'arousal à partir de la
 physiologie chez des personnes jamais vues ?*
@@ -17,16 +21,18 @@ Sur 20 266 vidéos de 10 s notées par 309 participants (jeu de données HABS), 
 13 mesures EEG et 7 mesures du corps par vidéo et par repos (30 s, yeux ouverts), puis comparé
 3 groupes de signaux × 2 versions × 3 modèles (régression logistique, Random Forest, LightGBM) en
 validation croisée par participant (GroupKFold, 5 plis), pour prédire une note haute ou basse
-(médiane). La prédiction dépasse le hasard (seuil des permutations : AUC 0,508) mais reste
-**faible** : meilleure AUC 0,536 ± 0,011 pour l'arousal (LightGBM, EEG + corps, brut) et 0,525 ±
-0,012 pour la valence (régression logistique, EEG brut). La personnalisation par le repos **n'aide
-pas** : pour l'arousal, elle fait baisser l'AUC dans 8 combinaisons modèle × groupe sur 9 (gain
-moyen −0,013 ; la version brute gagne dans 36 plis sur 45) ; pour la valence, l'effet est nul
-(gain moyen −0,002 ; 23 plis sur 45 en faveur de la version personnalisée). La soustraction d'un seul
-repos de 30 s ne retire presque pas les différences entre personnes (50 % → 47 % de la variance
-des mesures) et ajoute du bruit. Avec 10 s de signal par vidéo, les différences entre personnes
-dominent le signal émotionnel ; une meilleure référence personnelle (plusieurs repos, ou
-calibration sur quelques vidéos notées) est la piste la plus prometteuse.
+(médiane). La prédiction dépasse le hasard (95e centile de 100 permutations des notes : AUC 0,508
+pour la valence, 0,507 pour l'arousal) mais reste **faible** : meilleure AUC 0,536 ± 0,011 pour
+l'arousal (LightGBM, EEG + corps, brut) et 0,525 ± 0,012 pour la valence (régression logistique,
+EEG brut). La personnalisation par le repos **n'aide pas** : pour l'arousal, elle fait baisser
+l'AUC dans 8 combinaisons modèle × groupe sur 9 (−0,013 en moyenne ; la version brute gagne dans
+36 plis sur 45) ; pour la valence, l'effet est nul (−0,002 en moyenne ; 23 plis sur 45 en faveur
+de la version personnalisée). Soustraire un seul repos de 30 s ne retire presque pas les
+différences entre personnes (part de la variance des mesures due à la personne : 50 % → 47 %) et
+ajoute le bruit de la référence. L'arousal s'appuie surtout sur le corps (peau, respiration, cœur)
+et l'alpha postérieur, la valence sur l'EEG. Avec 10 s de signal par vidéo, les différences entre
+personnes dominent le signal émotionnel ; une meilleure référence personnelle (plusieurs repos,
+ou calibration sur quelques vidéos notées) est la piste la plus prometteuse.
 
 ## 1. Introduction
 
@@ -121,42 +127,112 @@ que 1 à 3 respirations, il manquait pour 99 % des vidéos. **7 mesures**.
   gère directement. Seulement 51 % des vidéos ont toutes les mesures, donc on ne retire pas les
   lignes incomplètes.
 * **Scores** : ROC AUC (0,5 = hasard) et exactitude équilibrée, moyenne ± écart-type sur les 5 plis.
-* **Niveau du hasard** : on mélange les notes (100 permutations), on refait toute la validation
-  croisée (régression logistique, EEG + corps, delta) ; le **95e centile** des AUC obtenues
-  (0,508 pour la valence, 0,507 pour l'arousal) est le seuil au-dessus duquel un score bat le hasard.
+* **Niveau du hasard** : on mélange les notes entre toutes les vidéos (100 permutations), on refait
+  toute la validation croisée (régression logistique, EEG + corps, delta) ; le **95e centile** des
+  AUC obtenues (0,508 pour la valence, 0,507 pour l'arousal ; maximum 0,515 et 0,510) est le seuil
+  au-dessus duquel un score bat le hasard. Ce seuil vient d'une seule configuration et nous
+  l'appliquons aux 36 ; il ne corrige pas le fait de retenir la meilleure des 36.
 * **Interprétation** : valeurs SHAP (TreeExplainer) du meilleur modèle (LightGBM, EEG + corps,
-  brut), entraîné sur tous les participants, calculées sur 4 000 vidéos tirées au hasard.
+  brut), entraîné sur tous les participants, calculées sur 4 000 vidéos tirées au hasard. Le
+  « sens » d'une mesure est la corrélation entre sa valeur et sa valeur SHAP.
+* **Contrôle** : pour chaque mesure, part de la variance due à la personne = variance des moyennes
+  par participant / variance totale, en version brute et personnalisée (`variance_personne.csv`).
 
 ## 3. Résultats
 
-**Figure 1** (`figures/figure1_brut_vs_personnalise.png`) : AUC des 36 combinaisons.
-**Figure 2** (`figures/figure2_shap.png`) : les mesures les plus utiles au meilleur modèle.
+### 3.1 Les notes
 
-1. **La physiologie prédit l'émotion de personnes jamais vues un peu mieux que le hasard, mais
-   faiblement.** Les meilleurs scores sont 0,536 ± 0,011 pour l'arousal (LightGBM, EEG + corps,
-   brut ; exactitude équilibrée 0,525) et 0,525 ± 0,012 pour la valence (régression logistique,
-   EEG brut ; exactitude équilibrée 0,520). Le hasard donne au plus 0,508.
-2. **La personnalisation (vidéo − repos) n'améliore pas la prédiction.** Pour l'**arousal**, la
-   version personnalisée est moins bonne dans 8 combinaisons modèle × groupe sur 9 (perte de
-   −0,008 à −0,023 d'AUC, moyenne −0,013 ; la version brute gagne dans 36 plis sur 45). La seule
-   exception est la régression logistique sur le corps (+0,009). Pour la **valence**, il n'y a pas
-   d'effet : gain moyen −0,002, de −0,022 (régression logistique, EEG) à +0,009 (régression
-   logistique, corps), et la version personnalisée gagne dans 23 plis sur 45, comme à pile ou face.
-3. **EEG + corps ≥ chaque groupe seul** pour l'arousal (0,536 contre 0,522 et 0,522 avec
-   LightGBM). Pour la valence, le **corps seul est au niveau du hasard ou juste au-dessus** (0,496 à 0,519) et l'EEG
-   porte l'essentiel du signal.
-4. **Les modèles non linéaires n'aident pas beaucoup** : la régression logistique est aussi bonne
-   que LightGBM et Random Forest à ± 0,01 près, ce qui est attendu avec des effets aussi faibles.
-5. **Les mesures utiles (Figure 2)** : pour l'**arousal**, le corps domine (amplitude de la
-   respiration, amplitude des pics de sudation, fréquence cardiaque, niveau de fond de la peau),
-   avec l'alpha postérieur en tête des mesures EEG (moins d'alpha → arousal plus haut, ce qui
-   correspond à un cerveau plus « en éveil »). Pour la **valence**, l'EEG domine : theta relatif
-   et **asymétrie alpha frontale** (F4–F3 et F8–F7), la mesure classique de la littérature
-   « approche / retrait ».
+Sur les 27 221 vidéos notées (317 participants), la médiane est de 5,0 pour la valence et de 5,66
+pour l'arousal ; les deux notes sont faiblement liées (corrélation −0,22 : les vidéos désagréables
+sont plutôt intenses). La coupure à la médiane donne des classes équilibrées (49 % de « haut » pour
+la valence, car 5 % des notes tombent pile sur 5,0 et sont classées « bas » ; 50 % pour l'arousal).
+La personne explique peu de la variance des notes : **3 %** pour la valence et **12 %** pour
+l'arousal (certaines personnes notent en moyenne plus « intense » que d'autres).
 
-Contrôle : la soustraction du repos fait seulement passer de **50 % à 47 %** la part de la
-variance des mesures due à la personne (moyenne des 20 mesures). Côté notes, la personne explique
-11 % de la variance de l'arousal et 3 % de celle de la valence.
+### 3.2 La physiologie bat le hasard, mais de peu
+
+**Tableau 1** · Meilleure AUC sur les 3 modèles, par cible, groupe de signaux et version (modèle
+entre parenthèses ; LR = régression logistique, RF = Random Forest). Dernière ligne : nombre de
+combinaisons modèle × groupe au-dessus du seuil du hasard (0,508 valence, 0,507 arousal).
+
+| Groupe | Valence brut | Valence personnalisé | Arousal brut | Arousal personnalisé |
+|---|---|---|---|---|
+| EEG seul | **0,525** (LR) | 0,522 (LightGBM) | 0,528 (LR) | 0,508 (RF) |
+| Corps seul | 0,510 (LR) | 0,519 (LR) | 0,522 (LightGBM) | 0,511 (LR) |
+| EEG + corps | 0,524 (LR) | 0,521 (LightGBM) | **0,536** (LightGBM) | 0,513 (LightGBM) |
+| Au-dessus du hasard | 7 / 9 | 6 / 9 | 8 / 9 | 5 / 9 |
+
+Les meilleurs scores sont **0,536 ± 0,011** pour l'arousal (LightGBM, EEG + corps, brut ;
+exactitude équilibrée 0,525) et **0,525 ± 0,012** pour la valence (régression logistique, EEG brut ;
+exactitude équilibrée 0,520). Ils dépassent le seuil du hasard, mais de 0,02 à 0,03 d'AUC
+seulement : sur une vidéo d'une personne inconnue, le modèle se trompe presque une fois sur deux.
+Ces meilleurs scores sont un peu optimistes, car on retient le maximum de 36 combinaisons.
+
+### 3.3 La personnalisation (vidéo − repos) n'améliore pas la prédiction
+
+* **Arousal** : la version personnalisée est moins bonne dans **8 combinaisons modèle × groupe
+  sur 9** (perte de −0,008 à −0,023 d'AUC, moyenne −0,013). La seule exception est la régression
+  logistique sur le corps (+0,009). Au total, la version brute gagne dans 36 plis sur 45 ; pour le
+  meilleur modèle (LightGBM, EEG + corps), dans les 5 plis sur 5.
+* **Valence** : pas d'effet. Gain moyen −0,002, de −0,022 (régression logistique, EEG) à +0,009
+  (régression logistique, corps), et la version personnalisée gagne dans 23 plis sur 45, comme à
+  pile ou face. Le sens dépend même du modèle : sur l'EEG, le delta aide légèrement les arbres
+  (+0,007, 4 plis sur 5 pour LightGBM et Random Forest) mais fait perdre la régression logistique
+  (−0,022, 0 pli sur 5).
+
+Ces décomptes de plis décrivent la tendance mais ne sont pas un test : les mêmes 5 plis servent
+aux 9 combinaisons, qui ne sont donc pas indépendantes, et 5 plis ne suffisent pas pour un test
+significatif (5 sur 5 donne p = 0,06 au test du signe). La conclusion solide est donc :
+**aucun gain** de la personnalisation, et une **perte probable** pour l'arousal.
+
+**Contrôle.** La soustraction du repos fait seulement passer de **50 % à 47 %** la part de la
+variance des mesures due à la personne (moyenne des 20 mesures). La référence de 30 s n'enlève
+donc presque pas les différences entre personnes, ce qui était le but de la personnalisation.
+
+### 3.4 Groupes de signaux et modèles
+
+* **Arousal** : combiner EEG et corps aide les arbres (LightGBM 0,536 contre 0,522 pour l'EEG seul
+  et 0,522 pour le corps seul ; Random Forest 0,526 contre 0,520 et 0,513), mais pas la régression
+  logistique (0,522 contre 0,528 pour l'EEG seul).
+* **Valence** : l'EEG porte l'essentiel du signal. Le **corps seul est au niveau du hasard ou
+  juste au-dessus** (0,496 à 0,519 ; 2 combinaisons sur 6 au-dessus du seuil).
+* **Les modèles non linéaires n'aident pas beaucoup** : la régression logistique est aussi bonne
+  que LightGBM et Random Forest à ± 0,015 près, ce qui est attendu avec des effets aussi faibles.
+
+### 3.5 Les mesures utiles (Figure 2)
+
+* **Arousal** : l'**alpha postérieur** est en tête, avec le sens attendu (moins d'alpha → arousal
+  plus haut, cerveau plus « en éveil »), suivi des mesures du **corps** : amplitude de la
+  respiration, amplitude des pics de sudation (↑, sens attendu), fréquence cardiaque et niveau de
+  fond de la peau. Ces deux dernières vont dans le sens **inverse** de l'attendu (valeur plus haute
+  → arousal plus bas). Ce sont des mesures qui varient surtout d'une personne à l'autre : le modèle
+  brut s'en sert probablement pour reconnaître des « types » de personnes plutôt que l'émotion.
+* **Valence** : l'**EEG** domine (theta relatif, puis les deux asymétries alpha frontales). Mais
+  le sens de l'asymétrie n'est pas cohérent : faible et positif pour F4−F3 (corrélation +0,10),
+  négatif pour F8−F7 (−0,47). Nos résultats ne confirment donc **pas** clairement l'hypothèse
+  classique « approche / retrait » de l'asymétrie frontale.
+
+Ces importances viennent d'un modèle entraîné sur tous les participants et à peine meilleur que
+le hasard : elles décrivent ce que le modèle utilise, pas des marqueurs fiables de l'émotion.
+
+### Légendes des figures
+
+**Figure 1 · Brut vs personnalisé, chez des participants jamais vus.** ROC AUC moyenne (± écart-type
+sur les 5 plis GroupKFold par participant) pour prédire une note haute ou basse (médiane des
+participants d'entraînement), en valence (en haut) et en arousal (en bas), pour 3 groupes de
+signaux et 3 modèles. Bleu : mesures brutes de la vidéo ; orange : vidéo − repos du même jour.
+Ligne pointillée : 0,5 ; bande grise : intervalle du hasard (95e centile de 100 permutations des
+notes). 20 266 vidéos, 309 participants.
+
+**Figure 2 · Mesures les plus utiles au meilleur modèle.** Importance SHAP moyenne (|valeur|) des
+12 premières mesures pour LightGBM (EEG + corps, brut), entraîné sur tous les participants et
+évalué sur 4 000 vidéos tirées au hasard. Bleu : EEG ; vert : corps. Flèche ↑ : une valeur plus
+haute pousse vers « note haute » ; ↓ : vers « note basse » (signe de la corrélation entre la mesure
+et sa valeur SHAP).
+
+**Figure supplémentaire (si la place le permet) · Distribution des notes**
+(`figures/labels_distribution.png`) : valence, arousal et leur distribution conjointe sur les
+27 221 vidéos notées.
 
 ## 4. Discussion
 
@@ -169,7 +245,7 @@ _(tous)_ Idées :
   la soustraction ajoute son bruit à chaque vidéo ; (b) le repos est enregistré avant la séance de
   vidéos, alors que les signaux dérivent pendant la séance (peau, fatigue) ; (c) les mesures brutes
   contiennent des informations sur la personne qui sont **utiles** pour l'arousal, car certaines
-  personnes donnent en moyenne des notes plus hautes (11 % de la variance de l'arousal) : les
+  personnes donnent en moyenne des notes plus hautes (12 % de la variance de l'arousal) : les
   retirer fait perdre cette information.
 * **Limites** : vidéos de 10 s (trop court pour la variabilité cardiaque et le rythme respiratoire) ;
   cible binaire (médiane) ; GSR manquante pour 21 % des vidéos ; pas de pupille ; pas de réglage
