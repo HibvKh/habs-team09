@@ -8,7 +8,7 @@ version **personnalisée**, qui soustrait le repos de la même personne le même
 mieux que les mesures brutes ?
 
 **Réponse courte.** Un peu mieux que le hasard, mais faiblement (meilleure AUC 0,536 pour
-l'arousal, 0,525 pour la valence ; le hasard donne au plus 0,508). La personnalisation par le repos
+l'arousal, 0,525 pour la valence ; seuil du hasard 0,508, 95e centile de 100 permutations). La personnalisation par le repos
 **n'aide pas** : elle fait même un peu baisser l'arousal (8 combinaisons sur 9). Une seule
 référence de 30 s ajoute du bruit sans retirer les différences entre personnes.
 
@@ -61,8 +61,9 @@ python -m src.modeles ../data/resultats        # -> resultats/*.csv et figures/f
 ```
 
 `resultats/` contient seulement des scores agrégés (aucune donnée de participant) :
-`scores_plis.csv` (36 combinaisons × 5 plis), `scores_resume.csv`, `hasard_permutations.csv` et
-`importances_shap.csv`.
+`scores_plis.csv` (36 combinaisons × 5 plis), `scores_resume.csv`, `hasard_permutations.csv`,
+`importances_shap.csv` et `variance_personne.csv` (contrôle : part de la variance due à la
+personne, brut vs personnalisé ; seul, en quelques secondes : `python -m src.modeles ../data/resultats --controles`).
 
 ## Choix importants
 
