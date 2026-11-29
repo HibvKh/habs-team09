@@ -1,121 +1,78 @@
-# HABS Neuro-AI Hackathon
+# Équipe 09 · Le repos personnel aide-t-il à prédire l'émotion ?
 
-**Build advanced AI models on real EEG data and contribute to the next generation of neurotechnology.**
+HABS Neuro-AI Hackathon 2026 · thème IA multimodale · mentor : Kevin Avrilla
 
-Université Paris-Saclay · 2–30 November 2026 · [hackathon.habs.ai](https://hackathon.habs.ai/)
+**Question.** Les signaux physiologiques (EEG, cœur, peau, respiration) prédisent-ils la valence
+et l'arousal ressentis devant une vidéo chez des personnes **jamais vues** par le modèle ? Et une
+version **personnalisée**, qui soustrait le repos de la même personne le même jour, fait-elle
+mieux que les mesures brutes ?
 
-You write `process.py`. Run it on your own machine against data you download, or
-send it to one of our H100s when you want one. **The GPU is optional** — a lot of
-good work in this hackathon will never need it.
+**Réponse courte.** Un peu mieux que le hasard, mais faiblement (meilleure AUC 0,536 pour
+l'arousal, 0,525 pour la valence ; le hasard donne au plus 0,508). La personnalisation par le repos
+**n'aide pas** : elle fait même un peu baisser l'arousal (8 combinaisons sur 9). Une seule
+référence de 30 s ajoute du bruit sans retirer les différences entre personnes.
 
----
+![Figure 1](figures/figure1_brut_vs_personnalise.png)
 
-## 0 · Three accounts
+![Figure 2](figures/figure2_shap.png)
 
-All free, all quick. Make them before anything else.
+Le détail est dans [`notebooks/04_resultats.ipynb`](notebooks/04_resultats.ipynb) et dans le
+brouillon du rapport, [`docs/rapport_brouillon.md`](docs/rapport_brouillon.md).
 
-|   |   |
-| - | - |
-| [**GitHub**](https://github.com/signup) | Your team's code lives here, and it is what a GPU run is authorised against. |
-| [**Hugging Face**](https://huggingface.co/join) | Where you download the dataset from. |
-| **Slack** | Mentors, announcements, and where your team key comes back. We email you the invitation — there is no public join link. |
+## Ce que fait le code
 
-## 1 · Setup, once
+| Étape | Fichier | Qui |
+|---|---|---|
+| Lire les .bdf, découper 1 repos de 30 s (yeux ouverts) par jour + 1 segment de 10 s par vidéo notée | [`src/donnees.py`](src/donnees.py) | P1 |
+| 13 mesures EEG (bandes, asymétrie alpha frontale…) | [`src/features_eeg.py`](src/features_eeg.py) | P2 |
+| 7 mesures du corps (cœur, peau, respiration) | [`src/features_corps.py`](src/features_corps.py) | P3 |
+| Calcul sur tous les participants (serveur HABS, par tranches) | [`process.py`](process.py) | P1 |
+| Un tableau par vidéo : brut + repos + delta | [`src/assembler.py`](src/assembler.py) | P1 |
+| GroupKFold par participant, 3 modèles, hasard par permutations, SHAP, figures | [`src/modeles.py`](src/modeles.py) | P4 |
 
-|   |   |
-| - | - |
-| **Copy this repo** | **Use this template** → *Create a new repository*. Call it anything, public or private. |
-| **Join Slack** | Accept the invitation we email you. Mentors, announcements and everyone else are there. Nothing to find: if it has not arrived, ask us. |
-| **DM `@HABS Bot` your repo** | Send your repo link, or `your-name/your-repo`. One message per team. Your **team key** and **results link** come back in that DM. Tell us even if you never plan to use a GPU: it is also how we know where your results belong. |
-| **Paste the key** | In [`.github/workflows/submit.yml`](.github/workflows/submit.yml), replace `PASTE-YOUR-TEAM-KEY-HERE`, keeping the quotes. Only needed for GPU runs. |
+Notebooks : `01_explorer_labels` (les notes), `02_decoupage_P001` (contrôle du découpage),
+`03_features_eeg_P001` (mesures EEG), `04_resultats` (résultats principaux).
 
-> **Do not rename or move the repository afterwards.** Your key is bound to its exact
-> address, so renaming it silently breaks GPU runs. If you must, tell `@HABS Bot` and
-> we will issue a new key.
+## Refaire les résultats
 
-## 2 · The data
-
-📖 **[DATASET.md](DATASET.md)** — 355 participants, three tasks, EEG with ECG, skin
-conductance, respiration, gaze and pupil size, plus trial labels.
-**Read it before you write anything.**
-
-|   |   |
-| - | - |
-| [`sample/`](sample) | P001, day 1 — already here. Enough to write code against. |
-| [🤗 the full dataset](https://huggingface.co/datasets/HABSteam/multimodal-eeg-emotion) | Pull what you want onto your own machine: one file, one folder, or all 351 GB. |
-| `/data` | The whole dataset, mounted read-only on the GPU. Nothing to download. |
-
-Access is per person. Open the dataset page with a Hugging Face account, accept
-the terms, and HABS approves your request — so ask early, not the night before.
-
-```bash
-pip install huggingface_hub && hf auth login
-
-hf download HABSteam/multimodal-eeg-emotion --repo-type dataset --local-dir ./data \
-    --include "CURATED/P001/*"                 # one participant
-#   --include "CURATED/*/*resting-state*"      # one task, everyone
-#   --include "*.csv"                          # the tables only
-#   (no --include)                             # everything, 351 GB
-```
-
-This download is for working on your own machine. A GPU run needs none of it —
-`/data` is already mounted there.
-
-## 3 · Your code
-
-[`process.py`](process.py) is the only file you have to change.
-
-```python
-def process(data_dir: Path, out_dir: Path) -> None:
-```
-
-We call it once. `data_dir` is the dataset root, read-only and identical for every
-team. Everything you write into `out_dir` is kept and is yours.
-
-Put dependencies in [`requirements.txt`](requirements.txt) — CUDA and PyTorch are
-already in the image. For examples and setup instructions, see the
-[starting notebooks](starting_notebooks/README.md).
-
-## 4 · Run it on your machine
-
-This is the normal way to work, and for many projects it is the only way you need.
+**1. Environnement** (Python 3.12) :
 
 ```bash
 pip install -r requirements.txt
-pip install "habs-hack[storage] @ git+https://github.com/HABS-BRAIN/habs-hack@main"
-
-habs run --data ./sample --out ./out
+pip install lightgbm==4.7.0 shap==0.54.1 matplotlib jupyter   # seulement pour les modèles
 ```
 
-Same contract, no queue. Worth doing before every submission.
+**2. Données.** Le jeu de données `HABSteam/multimodal-eeg-emotion` est accessible sur demande
+(Hugging Face). Mettez-le **hors du repo**, par exemple dans `../data/` :
+`../data/labels_train.csv` et `../data/CURATED/Pxxx/...`. **Aucune donnée n'est dans ce repo.**
 
-## 5 · Run it on a GPU — optional
+**3. Mesures** (une ligne par segment) :
 
-Only if your work needs one: heavy training, or the whole 351 GB at once. Everything
-else belongs on your own machine, where the loop is faster anyway.
+* sur le serveur HABS : réglez `PREMIER` / `DERNIER` dans `process.py`, poussez, puis
+  *Actions → HABS → Run workflow*. Nous avons fait 3 tranches : 0–80, 80–240 et 240–400
+  (72 min au total). Copiez les `features_xxx_yyy.csv` dans `../data/resultats/` ;
+* ou en local : `habs run --data ../data --out ../data/resultats`.
 
-**Actions** → **HABS** → **Run workflow**. That is the submission — pushing does not
-spend GPU time, so commit as often as you like. Jobs share a pool of H100s with every
-other team.
+**4. Tableau, modèles et figures** (environ 10 min sur un portable) :
 
-|   |   |   |
-| - | - | - |
-| **build your image** | red here means `requirements.txt` | seconds |
-| **run on a GPU** | red here means your code; the log is your own output | minutes to an hour |
+```bash
+python -m src.assembler ../data/resultats      # -> ../data/resultats/features_modele.csv
+python -m src.modeles ../data/resultats        # -> resultats/*.csv et figures/figure1, figure2
+```
 
+`resultats/` contient seulement des scores agrégés (aucune donnée de participant) :
+`scores_plis.csv` (36 combinaisons × 5 plis), `scores_resume.csv`, `hasard_permutations.csv` et
+`importances_shap.csv`.
 
-## 6 · Your results
+## Choix importants
 
-Open them with your **results link**:
+* **Vidéos = 10 s** : elles ont été coupées à 10 s pendant l'expérience (vérifié dans le
+  metadata). C'est trop court pour le rythme respiratoire, qui est donc retiré ; la variabilité
+  cardiaque est calculée dès 8 s.
+* **Repos** = les 30 premières secondes, yeux ouverts, du même jour. Les jours publiés varient selon
+  les participants : on part des fichiers présents.
+* **Pas de fuite** : plis par participant ; seuil de la médiane, imputation et standardisation
+  appris sur les participants d'entraînement de chaque pli.
+* **Pupille non utilisée.**
 
-- **[Azure Storage Explorer](https://azure.microsoft.com/products/storage/storage-explorer)**
-  → *Connect to a resource* → *Blob container* → *SAS URL* → paste.
-  `out/` holds a folder per job, `logs/` the full output.
-- or `export HABS_SAS='<your link>'`, then `habs status` · `habs watch` · `habs ls` ·
-  `habs logs` · `habs get`.
-
----
-
-**Stuck?** Contact your mentor on Slack.
-
-Good luck!
+Les instructions d'origine du hackathon sont dans [`docs/README_hackathon.md`](docs/README_hackathon.md).
