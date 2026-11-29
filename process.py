@@ -15,6 +15,7 @@ En local :  habs run --data ../data --out ./out     (dossier data hors du repo)
 import sys
 import time
 import traceback
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -24,8 +25,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from src.donnees import charger_labels, charger_segments, lister_participants  # noqa: E402
 
 # ---- tranche de participants à traiter (ordre alphabétique des dossiers CURATED/P*)
-PREMIER = 0          # index du premier participant
-DERNIER = 80         # index exclu ; 0 → 80, puis 80 → 160, 160 → 240, 240 → 400
+PREMIER = 80         # index du premier participant
+DERNIER = 240        # index exclu ; fait : 0 → 80 (14 min) ; puis 80 → 240, 240 → 400
 LIMITE_S = 50 * 60   # on arrête de commencer de nouveaux participants après 50 min
 
 
@@ -56,6 +57,10 @@ def _fonctions_mesures():
 
 
 def process(data_dir: Path, out_dir: Path) -> None:
+    # NeuroKit2 écrit des milliers d'avertissements (« Too few peaks »…) qui noient le log
+    # et cachent la progression : on les coupe. Les mesures ratées restent NaN.
+    warnings.filterwarnings("ignore")
+    sys.stdout.reconfigure(line_buffering=True)   # chaque print arrive tout de suite au log
     debut = time.time()
     labels = charger_labels(data_dir)
     participants = lister_participants(data_dir)[PREMIER:DERNIER]
