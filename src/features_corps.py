@@ -57,8 +57,8 @@ def features_ecg(signal, fs):
         )
 
         # Mesures HRV uniquement pour des
-        # segments d'au moins 60 secondes.
-        if len(x) / fs >= 60 and len(rr) >= 3:
+        # segments d'au moins 8 secondes (les vidéos durent 10 s).
+        if len(x) / fs >= 8 and len(rr) >= 3:
             resultats["ecg_rmssd"] = float(
                 np.sqrt(np.mean(np.diff(rr) ** 2))
             )
@@ -122,9 +122,12 @@ def features_resp(signal, fs):
     resultats = {
         "resp_rate_mean": np.nan,
         "resp_rate_std": np.nan,
+        # Amplitude (écart-type du signal nettoyé) : marche même sur 10 s,
+        # alors que le rythme demande plusieurs respirations complètes.
+        "resp_amplitude": np.nan,
     }
 
-    x = _preparer_signal(signal, fs, duree_min=15)
+    x = _preparer_signal(signal, fs, duree_min=8)
     if x is None:
         return resultats
 
@@ -132,6 +135,8 @@ def features_resp(signal, fs):
         processed, info = nk.rsp_process(
             x, sampling_rate=fs
         )
+
+        resultats["resp_amplitude"] = float(np.std(processed["RSP_Clean"]))
 
         rate = processed["RSP_Rate"].to_numpy()
         rate = rate[np.isfinite(rate)]
