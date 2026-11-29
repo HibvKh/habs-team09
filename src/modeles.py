@@ -23,6 +23,7 @@ Usage ::
 
     python -m src.modeles ../data/resultats              # ~10 min, écrit resultats/ et figures/
     python -m src.modeles ../data/resultats --figures    # refait seulement les figures
+    python -m src.modeles ../data/resultats --controles  # seulement resultats/variance_personne.csv
 """
 from __future__ import annotations
 
@@ -42,7 +43,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from src.assembler import charger_tableau, colonnes  # noqa: E402
+from src.assembler import CORPS, EEG, charger_tableau, colonnes  # noqa: E402
 
 RACINE = Path(__file__).resolve().parents[1]
 GRAINE = 0
@@ -139,6 +140,23 @@ def resumer(scores: pd.DataFrame) -> pd.DataFrame:
     g = p.groupby(["cible", "groupe", "modele"]).agg(
         gain_delta=("gain", "mean"), plis_delta_meilleur=("gain", lambda x: int((x > 0).sum())))
     return r.merge(g.reset_index(), on=["cible", "groupe", "modele"])
+
+
+def part_variance_personne(tab: pd.DataFrame) -> pd.DataFrame:
+    """Contrôle : quelle part de la variance vient de « qui est la personne » ?
+
+    Part = variance des moyennes par participant / variance totale (même calcul que le
+    notebook 01). Pour chaque mesure en version brute et personnalisée (delta), et pour les
+    notes. Si la soustraction du repos retirait les différences entre personnes, la part
+    devrait fortement baisser de « brut » à « delta »."""
+    def part(col: str) -> float:
+        x = tab[["participant_id", col]].dropna()
+        return float(x.groupby("participant_id")[col].mean().var() / x[col].var())
+
+    lignes = [{"variable": c, "version": v, "part_personne": part(col)}
+              for c in EEG + CORPS for v, col in (("brut", c), ("delta", c + "_delta"))]
+    lignes += [{"variable": c, "version": "note", "part_personne": part(c)} for c in CIBLES]
+    return pd.DataFrame(lignes)
 
 
 # --------------------------------------------------------------------------- figures
@@ -257,6 +275,16 @@ if __name__ == "__main__":
     sortie.mkdir(exist_ok=True)
     tab = charger_tableau(dossier)
     print(f"{len(tab)} vidéos, {tab.participant_id.nunique()} participants")
+
+    # contrôle rapide (quelques secondes) : part de la variance due à la personne
+    var = part_variance_personne(tab)
+    var.to_csv(sortie / "variance_personne.csv", index=False)
+    print("part de la variance due à la personne (moyenne des 20 mesures, puis notes) :")
+    print(var.groupby("version")["part_personne"].mean().round(3).to_string())
+    print(var[var.version == "note"].round(3).to_string(index=False))
+    if "--controles" in sys.argv:
+        sys.exit()
+
     if "--figures" in sys.argv:          # refaire seulement les figures depuis resultats/*.csv
         figure_1(pd.read_csv(sortie / "scores_plis.csv"),
                  pd.read_csv(sortie / "hasard_permutations.csv"),
