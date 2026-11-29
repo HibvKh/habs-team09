@@ -3,11 +3,10 @@
 > À recopier dans le PDF final (2 à 5 pages + au moins 2 figures).
 > Encore à écrire : **2.3 EEG (P2)**, **2.4 Corps (P3)**, **Introduction** et **Discussion** (tous ;
 > des idées sont déjà notées). **Abstract, 2.5, Résultats et légendes des figures (P4) : prêts.**
-> Tous les chiffres viennent de `resultats/*.csv` et de `python -m src.modeles`, sauf ceux des
-> notes (3.1), qui viennent de `notebooks/01_explorer_labels.ipynb`.
-> **À faire avant le PDF** : lancer `python -m src.modeles ../data/resultats --controles` et
-> vérifier les chiffres « 50 % → 47 % » avec `resultats/variance_personne.csv` (ce calcul n'était
-> pas encore dans le code).
+> Tous les chiffres viennent de `resultats/*.csv` et de `python -m src.modeles`, sauf la
+> médiane, la corrélation et les classes des notes (3.1), qui viennent de
+> `notebooks/01_explorer_labels.ipynb`. « 50 % → 47 % », 3 % et 11 % : vérifiés le 30/11 avec
+> `python -m src.modeles ../data/resultats --controles` (`resultats/variance_personne.csv`).
 
 **Titre proposé :** *Le repos personnel aide-t-il à prédire la valence et l'arousal à partir de la
 physiologie chez des personnes jamais vues ?*
@@ -135,8 +134,9 @@ que 1 à 3 respirations, il manquait pour 99 % des vidéos. **7 mesures**.
 * **Interprétation** : valeurs SHAP (TreeExplainer) du meilleur modèle (LightGBM, EEG + corps,
   brut), entraîné sur tous les participants, calculées sur 4 000 vidéos tirées au hasard. Le
   « sens » d'une mesure est la corrélation entre sa valeur et sa valeur SHAP.
-* **Contrôle** : pour chaque mesure, part de la variance due à la personne = variance des moyennes
-  par participant / variance totale, en version brute et personnalisée (`variance_personne.csv`).
+* **Contrôle** : pour chaque mesure, part de la variance due à la personne = η² d'une ANOVA à un
+  facteur « participant » (somme des carrés entre participants / somme des carrés totale), en
+  version brute et personnalisée, et pour les notes (`variance_personne.csv`).
 
 ## 3. Résultats
 
@@ -146,8 +146,9 @@ Sur les 27 221 vidéos notées (317 participants), la médiane est de 5,0 pour l
 pour l'arousal ; les deux notes sont faiblement liées (corrélation −0,22 : les vidéos désagréables
 sont plutôt intenses). La coupure à la médiane donne des classes équilibrées (49 % de « haut » pour
 la valence, car 5 % des notes tombent pile sur 5,0 et sont classées « bas » ; 50 % pour l'arousal).
-La personne explique peu de la variance des notes : **3 %** pour la valence et **12 %** pour
-l'arousal (certaines personnes notent en moyenne plus « intense » que d'autres).
+Sur les 20 266 vidéos utilisées par les modèles, la personne explique peu de la variance des
+notes (η²) : **3 %** pour la valence et **11 %** pour l'arousal (certaines personnes notent en
+moyenne plus « intense » que d'autres).
 
 ### 3.2 La physiologie bat le hasard, mais de peu
 
@@ -245,7 +246,7 @@ _(tous)_ Idées :
   la soustraction ajoute son bruit à chaque vidéo ; (b) le repos est enregistré avant la séance de
   vidéos, alors que les signaux dérivent pendant la séance (peau, fatigue) ; (c) les mesures brutes
   contiennent des informations sur la personne qui sont **utiles** pour l'arousal, car certaines
-  personnes donnent en moyenne des notes plus hautes (12 % de la variance de l'arousal) : les
+  personnes donnent en moyenne des notes plus hautes (11 % de la variance de l'arousal) : les
   retirer fait perdre cette information.
 * **Limites** : vidéos de 10 s (trop court pour la variabilité cardiaque et le rythme respiratoire) ;
   cible binaire (médiane) ; GSR manquante pour 21 % des vidéos ; pas de pupille ; pas de réglage

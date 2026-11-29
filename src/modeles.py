@@ -145,13 +145,15 @@ def resumer(scores: pd.DataFrame) -> pd.DataFrame:
 def part_variance_personne(tab: pd.DataFrame) -> pd.DataFrame:
     """Contrôle : quelle part de la variance vient de « qui est la personne » ?
 
-    Part = variance des moyennes par participant / variance totale (même calcul que le
-    notebook 01). Pour chaque mesure en version brute et personnalisée (delta), et pour les
-    notes. Si la soustraction du repos retirait les différences entre personnes, la part
-    devrait fortement baisser de « brut » à « delta »."""
+    Part = η² d'une ANOVA à un facteur « participant » : somme des carrés entre participants
+    / somme des carrés totale (chaque vidéo compte autant). Pour chaque mesure en version
+    brute et personnalisée (delta), et pour les notes. Si la soustraction du repos retirait
+    les différences entre personnes, la part devrait fortement baisser de « brut » à « delta »."""
     def part(col: str) -> float:
         x = tab[["participant_id", col]].dropna()
-        return float(x.groupby("participant_id")[col].mean().var() / x[col].var())
+        moyenne_personne = x.groupby("participant_id")[col].transform("mean")
+        return float(((moyenne_personne - x[col].mean()) ** 2).sum()
+                     / ((x[col] - x[col].mean()) ** 2).sum())
 
     lignes = [{"variable": c, "version": v, "part_personne": part(col)}
               for c in EEG + CORPS for v, col in (("brut", c), ("delta", c + "_delta"))]
