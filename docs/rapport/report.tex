@@ -1,0 +1,265 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\captionsetup{font=small,labelfont=bf}
+\setlist{itemsep=2pt,topsep=3pt}
+\setlength{\parskip}{3pt}
+
+\title{Does a personal resting baseline help predict emotion\\from physiology in unseen participants?}
+\author{Team 09 --- HABS Neuro-AI Hackathon 2026\\[4pt]
+\small Hiba KHARFASSE \quad Zineb HADRI \quad Harenasoa Ange Mitia RALAIMBOLA \quad Angéline TAMILALAGAN}
+\date{30 November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Emotion decoding from physiology usually ignores that people start from very different baselines.
+We asked whether brain and body signals predict self-reported valence and arousal in participants
+never seen during training, and whether expressing each feature relative to the person's own
+same-day rest improves this prediction. Using the HABS dataset (20{,}266 rated 10\,s video trials
+from 309 participants with a same-day rest), we computed EEG band powers and frontal alpha
+asymmetry, heart rate and heart rate variability, skin conductance and respiration features for
+each video and for a 30\,s eyes-open rest. Logistic regression, Random Forest and LightGBM were
+trained on median-split targets with participant-grouped cross-validation, once on raw features and
+once on personalised features (video minus rest). Prediction was above chance but weak: the best
+ROC AUC was $0.536 \pm 0.011$ for arousal (LightGBM, EEG + body, raw) and $0.525 \pm 0.012$ for
+valence (logistic regression, EEG, raw), against a permutation threshold of about 0.508.
+Personalisation did not help. For arousal it lowered the AUC in 8 of 9 model $\times$ signal
+combinations (mean $-0.012$); for valence it made no difference (mean $0.000$). Subtracting a single
+30\,s rest barely reduced between-person differences (variance explained by the participant: 50\,\%
+to 46\,\%) and added the noise of the reference. A better personal reference, such as several rests
+or a few rated calibration videos, is the most promising next step.
+\end{abstract}
+
+\section{Introduction}
+
+Can brain, heart, skin and breathing signals tell how pleasant (valence) and how intense (arousal) a
+video felt, for someone the model has never seen? And does it help to compare each person to their
+own resting state?
+
+The second question comes from a simple example. Watching the same scary clip, Alice goes from 60
+to 75\,bpm and Bob from 85 to 90\,bpm. Raw values say Bob is more aroused, but Alice reacted three
+times more. EEG power, skin conductance and breathing also differ between people for reasons that
+have nothing to do with emotion: skull thickness, electrode contact, skin type. Our hypothesis was
+that the change from a personal same-day rest predicts emotion better than the raw value. A negative
+answer would also be informative.
+
+We did not arrive at this question alone. With 355 participants, five signal types and 351\,GB of
+data, it was easy to aim too wide for a four-week hackathon. Professor Mathew Mano Joseph (EFREI)
+helped us narrow it to a question that fits the data and the time we had, and pushed us to put
+methodological rigour (participant-level splits, an explicit chance level, one clear comparison)
+before model complexity. That choice shaped the whole project, including its limits.
+
+\section{Methods}
+
+\subsection{Data and segmentation}
+
+We used the CURATED recordings of the HABS dataset. Each recording day has a resting-state file and
+a video file (BDF, 1000\,Hz) with 64 EEG channels, ECG, respiration and skin conductance, the latter
+converted from µV to µS with the official loader. Ratings come from \texttt{labels\_train.csv}; the
+participants held out by HABS were not used. Released days differ between participants (some only
+have day~2), so we started from the files that exist rather than from the label table.
+
+For each day we read the event list in the session metadata and cut one segment per rated video,
+starting at video onset. The metadata showed that all videos had been cut to 10\,s during the
+experiment, so every video segment lasts 10\,s. The rest segment is the first 30\,s of the
+resting-state recording with eyes open; the eyes-closed minute was not used. The final table has
+20{,}266 rated videos from 309 participants, each with a rest from the same day. Feature extraction
+ran on the HABS server in three jobs (about 72 minutes in total, no failed segment).
+
+\subsection{EEG features}
+
+Rest and video segments go through the same function, so they are processed identically. We
+removed each channel's mean and rejected bad channels, judged after a 0.5\,Hz high-pass: flat
+(SD $<$ 0.5\,µV), saturated (SD $>$ 500\,µV) or more than six times the median channel SD. The
+signal was then re-referenced to the average of the good channels and band-pass filtered between 1
+and 40\,Hz (4th-order zero-phase Butterworth). No ICA was applied.
+
+Power spectra were estimated per channel with Welch's method (2\,s Hann windows, 50\,\% overlap,
+which gives 9 windows per video). For delta (1--4\,Hz), theta (4--8), alpha (8--13) and beta (13--30)
+we kept the mean log$_{10}$ absolute power and the mean relative power over good channels. We added
+frontal alpha asymmetry, $\ln \alpha_{F4} - \ln \alpha_{F3}$ and the same for F8/F7, a classic valence
+marker in the approach/withdrawal model~\cite{davidson1992}; posterior alpha (O1, Oz, O2, PO7, PO8,
+Pz); frontal theta (Fz, FCz); and the theta/beta ratio. This gives 13 EEG features. The number of
+rejected channels was kept only as a quality check.
+
+\subsection{Body features}
+
+ECG, skin conductance and respiration were processed with NeuroKit2~\cite{makowski2021} on the same
+segments. From the ECG we computed mean heart rate, RMSSD and SDNN from the R--R intervals. From skin
+conductance we kept the mean tonic level, the number of skin conductance responses and their mean
+amplitude. Because rest segments last 30\,s and video segments 10\,s, the number of responses was
+converted to responses per minute before any comparison. We had planned to use breathing rate, but
+a 10\,s window holds one to three breaths and the rate was missing for 99\,\% of videos, so we used
+respiration amplitude (SD of the cleaned signal) instead. This gives 7 body features.
+
+\subsection{Models and evaluation}
+
+The target is a high versus low rating, separately for valence and arousal, split at the median of
+the training participants of each fold. We used 5-fold GroupKFold by participant, so no participant
+appears in both training and test data. The same five folds were used for every comparison.
+
+We compared 3 signal groups (EEG, 13 features; body, 7; EEG + body, 20), 2 versions (raw, and
+personalised as $\Delta f = f_{\text{video}} - f_{\text{rest}}$ for the same participant and day) and
+3 models: logistic regression (standardised, balanced class weights), Random Forest (300 trees, at
+least 20 samples per leaf) and LightGBM~\cite{ke2017} (300 trees, 15 leaves, learning rate 0.03).
+Missing values (up to 21\,\% for skin conductance) were imputed with the training-fold median;
+LightGBM handles them natively.
+
+Scores are ROC AUC and balanced accuracy, reported as mean $\pm$ SD over folds. To set the chance
+level we shuffled the ratings 100 times and re-ran the whole cross-validation; the 95th percentile
+of the resulting AUCs (0.508 for valence, 0.507 for arousal) is the threshold to beat. Feature
+importance was read from SHAP values~\cite{lundberg2017} of the best model trained on all
+participants. As a control, we computed for each feature the share of variance explained by the
+participant (one-way ANOVA $\eta^2$), in both versions.
+
+\section{Results}
+
+Prediction for unseen participants is above chance but weak (Table~\ref{tab:auc},
+Figure~\ref{fig:auc}). The best AUCs are $0.536 \pm 0.011$ for arousal (LightGBM, EEG + body, raw;
+balanced accuracy 0.525) and $0.525 \pm 0.012$ for valence (logistic regression, EEG, raw; balanced
+accuracy 0.520). This is 0.02--0.03 above the chance threshold, and slightly optimistic since it is
+the best of 36 combinations.
+
+\begin{table}[h]
+\centering
+\small
+\caption{Best AUC over the three models, by target, signal group and version
+(LR: logistic regression, RF: Random Forest, LGBM: LightGBM). Last row: number of model
+$\times$ group combinations above the chance threshold.}
+\label{tab:auc}
+\begin{tabular}{lcccc}
+\toprule
+ & \multicolumn{2}{c}{Valence} & \multicolumn{2}{c}{Arousal} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Signals & Raw & Personalised & Raw & Personalised \\
+\midrule
+EEG        & 0.525 (LR) & 0.522 (LGBM) & 0.528 (LR)            & 0.508 (RF) \\
+Body       & 0.510 (LR) & 0.519 (LR)   & 0.522 (LGBM)          & 0.513 (LR) \\
+EEG + body & 0.524 (LR) & 0.525 (RF)   & \textbf{0.536} (LGBM) & 0.515 (LGBM) \\
+\midrule
+Above chance & 7/9 & 6/9 & 8/9 & 5/9 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Personalisation does not improve prediction.} For arousal, the personalised version is
+worse in 8 of 9 model $\times$ group combinations ($-0.007$ to $-0.023$ AUC, mean $-0.012$); the raw
+version wins in 35 of 45 folds, and in all 5 folds for the best model. The only exception is
+logistic regression on body signals ($+0.011$). For valence there is no effect: the mean difference
+is $0.000$ (from $-0.022$ to $+0.009$) and the personalised version wins in 26 of 45 folds, close to
+a coin flip. Because the same folds are reused across combinations, these counts describe a trend
+rather than a formal test.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.95\textwidth]{figure1.png}
+\caption{AUC of each model for the three signal groups, with raw features (blue) and with the rest
+subtracted (orange). Top: valence; bottom: arousal. Bars show the mean over the 5 test folds and
+error bars the SD. The grey band is the chance level from 100 runs with shuffled ratings.}
+\label{fig:auc}
+\end{figure}
+
+\paragraph{Signal groups and models.} For arousal, combining EEG and body signals helps tree models
+(LightGBM 0.536 against 0.522 for each group alone) but not logistic regression. For
+valence, EEG carries most of the signal, and body signals alone stay at or just above chance
+(0.501--0.519). Non-linear models gain at most 0.02 over logistic regression, and are sometimes
+worse.
+
+\paragraph{Which features matter.} For arousal, posterior alpha ranks first, with less alpha going
+with higher arousal as expected, followed by body features: respiration amplitude, skin conductance
+peak amplitude, heart rate and tonic skin level (Figure~\ref{fig:shap}). Heart rate and tonic skin
+level go in the unexpected direction. Both vary mostly between people, so the raw model probably
+uses them to recognise types of people rather than emotions. For valence, EEG dominates (relative
+theta, then the two frontal asymmetries), but the direction of the asymmetry effect is inconsistent
+(correlation between feature value and SHAP value: $+0.10$ for F4--F3, $-0.47$ for F8--F7). Our data
+therefore do not clearly support the approach/withdrawal hypothesis.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.95\textwidth]{figure2.png}
+\caption{The 12 features the best model (LightGBM, EEG + body, raw) relies on most, by mean
+$|$SHAP$|$. Blue: EEG, green: body. An upward arrow means that a higher feature value pushes the
+model towards a high rating.}
+\label{fig:shap}
+\end{figure}
+
+\section{Discussion}
+
+One point we only understood late in the project helps to read this result. Subtracting the rest
+value shifts all trials of one person on one day by the same amount. It cannot change how trials
+compare within a person; it can only make people more comparable to each other. In a model tested on
+unseen participants this is exactly what should help. If it helps little, a likely reason is that a
+single 30\,s rest is itself a noisy estimate, and its noise is added to every trial of that day.
+
+Our control supports this reading: subtracting the rest lowers the share of feature variance
+explained by the participant only from 50\,\% to 46\,\%. The rest barely makes people more
+comparable, while adding its own noise. A second reason is that raw features carry information about
+the person that is useful for arousal. Some people give higher arousal ratings on average (the
+participant explains 11\,\% of the variance of arousal ratings, against 3\,\% for valence), and
+removing the baseline removes part of this information. The overall level (AUC around 0.53) is in
+line with what is usually reported for cross-subject emotion recognition~\cite{koelstra2012},
+especially with only 10\,s of signal.
+
+\paragraph{Limitations.}
+\begin{itemize}
+\item \emph{People react differently to the same content.} A surgery or animal-suffering clip can be
+unbearable for one participant and almost neutral for another, and two people feeling the same
+emotion can express it through different signals (heart rate for one, sweating for another). A
+baseline only corrects the starting level, not these individual response patterns, so a model
+trained on other people can only learn the average reaction.
+\item \emph{Very short windows.} With 10\,s videos the EEG spectrum rests on 9 Welch windows and
+delta is poorly estimated with 2\,s windows. RMSSD and SDNN over about 10 beats are far below the
+usual recommendations for heart rate variability~\cite{taskforce1996,shaffer2017}.
+\item \emph{Incomplete data.} Skin conductance is missing for 21\,\% of videos, respiration for
+17\,\% and the F4--F3 asymmetry for 18\,\%; only about half of the rows are complete.
+\item \emph{A deliberately narrow scope.} We chose a question we could answer properly in four weeks:
+a binary high/low task, 20 hand-crafted features, no deep model on raw signals and no decoding of
+the 12 emotion categories. Pupil and gaze were left out because that part of the eye data was
+unreliable.
+\end{itemize}
+
+\paragraph{With four more weeks.} The main lever is a better personal reference. We would average
+the eyes-open rest from both recording days, add the eyes-closed rest as a second reference, and
+test a short calibration: a few rated videos per new participant, used to recentre that
+participant's features or ratings before prediction. We would also use longer windows (or several
+overlapping 10\,s windows) to stabilise the spectral and heart-rate estimates, and test
+within-participant normalisation of the ratings, since part of what the models learn is a
+participant's rating habit rather than their physiology.
+
+\paragraph{Reproducibility.} All code, the server job (\texttt{process.py}) and the notebooks that
+produce the figures and tables are at \url{https://github.com/HibvKh/habs-team09}. No participant data
+is stored in the repository.
+
+\begin{thebibliography}{9}
+\small
+\bibitem{davidson1992} R.~J. Davidson. Anterior cerebral asymmetry and the nature of emotion.
+\emph{Brain and Cognition}, 20(1):125--151, 1992.
+\bibitem{ke2017} G.~Ke et al. LightGBM: a highly efficient gradient boosting decision tree.
+\emph{Advances in Neural Information Processing Systems 30}, 2017.
+\bibitem{koelstra2012} S.~Koelstra et al. DEAP: a database for emotion analysis using physiological
+signals. \emph{IEEE Transactions on Affective Computing}, 3(1):18--31, 2012.
+\bibitem{lundberg2017} S.~M. Lundberg and S.-I. Lee. A unified approach to interpreting model
+predictions. \emph{Advances in Neural Information Processing Systems 30}, 2017.
+\bibitem{makowski2021} D.~Makowski et al. NeuroKit2: a Python toolbox for neurophysiological signal
+processing. \emph{Behavior Research Methods}, 53:1689--1696, 2021.
+\bibitem{shaffer2017} F.~Shaffer and J.~P. Ginsberg. An overview of heart rate variability metrics
+and norms. \emph{Frontiers in Public Health}, 5:258, 2017.
+\bibitem{taskforce1996} Task Force of the European Society of Cardiology and the North American
+Society of Pacing and Electrophysiology. Heart rate variability: standards of measurement,
+physiological interpretation and clinical use. \emph{Circulation}, 93(5):1043--1065, 1996.
+\end{thebibliography}
+
+\end{document}
