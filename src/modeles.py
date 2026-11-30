@@ -51,8 +51,9 @@ N_PLIS = 5
 CIBLES = ["valence", "arousal"]
 GROUPES = ["eeg", "corps", "eeg+corps"]
 VERSIONS = ["brut", "delta"]
-NOMS_GROUPES = {"eeg": "EEG seul", "corps": "Corps seul", "eeg+corps": "EEG + corps"}
-NOMS_MODELES = {"logistique": "Régression logistique", "random_forest": "Random Forest",
+# Étiquettes des figures en anglais (le rapport est en anglais).
+NOMS_GROUPES = {"eeg": "EEG only", "corps": "Body only", "eeg+corps": "EEG + body"}
+NOMS_MODELES = {"logistique": "Logistic regression", "random_forest": "Random Forest",
                 "lightgbm": "LightGBM"}
 # Couleurs : bleu = brut, orange = personnalisé (slots 1 et 2 de la palette de référence).
 COULEURS = {"brut": "#2a78d6", "delta": "#eb6834"}
@@ -181,7 +182,7 @@ def figure_1(scores: pd.DataFrame, hasard: pd.DataFrame, chemin: Path) -> None:
                 m = s.groupby("groupe")["auc"].agg(["mean", "std"]).reindex(GROUPES)
                 pos = x + (v - 0.5) * (larg + 0.03)
                 ax.bar(pos, m["mean"] - 0.45, larg, bottom=0.45, color=COULEURS[version],
-                       label="Brut" if version == "brut" else "Personnalisé (vidéo − repos)")
+                       label="Raw" if version == "brut" else "Personalised (video − rest)")
                 ax.errorbar(pos, m["mean"], yerr=m["std"], fmt="none", ecolor="#374151",
                             elinewidth=1, capsize=3)
                 for xx, val, sd in zip(pos, m["mean"], m["std"]):
@@ -194,13 +195,13 @@ def figure_1(scores: pd.DataFrame, hasard: pd.DataFrame, chemin: Path) -> None:
             if i == 0:
                 ax.set_title(NOMS_MODELES[nom], fontweight="bold")
             if j == 0:
-                ax.set_ylabel(f"{cible.capitalize()}\nROC AUC (participants jamais vus)")
+                ax.set_ylabel(f"{cible.capitalize()}\nROC AUC (unseen participants)")
     h, l = axes[0, 0].get_legend_handles_labels()
     from matplotlib.patches import Patch
-    h.append(Patch(color="#9aa5b1", alpha=0.35)); l.append("Hasard (95 % des permutations)")
+    h.append(Patch(color="#9aa5b1", alpha=0.35)); l.append("Chance (95 % of permutations)")
     fig.legend(h, l, loc="lower center", ncol=3, frameon=False, bbox_to_anchor=(0.5, -0.01))
-    fig.suptitle("Figure 1 · Prédiction haut / bas (médiane) chez des participants jamais vus "
-                 "(GroupKFold, 5 plis)", fontsize=11)
+    fig.suptitle("High vs low rating (median split) in unseen participants "
+                 "(GroupKFold by participant, 5 folds)", fontsize=11)
     fig.tight_layout(rect=(0, 0.05, 1, 0.97))
     fig.savefig(chemin, dpi=150, bbox_inches="tight")
     plt.close(fig)
@@ -232,16 +233,16 @@ def importances_shap(tab: pd.DataFrame, version: str = "brut", n: int = 4000) ->
 
 
 ETIQUETTES = {
-    "eeg_delta_log": "EEG delta (puissance)", "eeg_delta_rel": "EEG delta (relative)",
-    "eeg_theta_log": "EEG theta (puissance)", "eeg_theta_rel": "EEG theta (relative)",
-    "eeg_alpha_log": "EEG alpha (puissance)", "eeg_alpha_rel": "EEG alpha (relative)",
-    "eeg_beta_log": "EEG bêta (puissance)", "eeg_beta_rel": "EEG bêta (relative)",
-    "asym_alpha_F4F3": "Asymétrie alpha F4−F3", "asym_alpha_F8F7": "Asymétrie alpha F8−F7",
-    "eeg_alpha_posterieur_log": "Alpha postérieur", "eeg_theta_frontal_log": "Theta frontal",
-    "eeg_theta_beta_ratio": "Rapport theta/bêta", "ecg_hr_mean": "Fréquence cardiaque",
-    "ecg_rmssd": "Cœur RMSSD", "ecg_sdnn": "Cœur SDNN", "gsr_tonic_mean": "Peau : niveau de fond",
-    "gsr_pics_par_min": "Peau : pics par minute", "gsr_peaks_amplitude": "Peau : amplitude des pics",
-    "resp_amplitude": "Respiration : amplitude",
+    "eeg_delta_log": "EEG delta (power)", "eeg_delta_rel": "EEG delta (relative)",
+    "eeg_theta_log": "EEG theta (power)", "eeg_theta_rel": "EEG theta (relative)",
+    "eeg_alpha_log": "EEG alpha (power)", "eeg_alpha_rel": "EEG alpha (relative)",
+    "eeg_beta_log": "EEG beta (power)", "eeg_beta_rel": "EEG beta (relative)",
+    "asym_alpha_F4F3": "Frontal alpha asym. F4−F3", "asym_alpha_F8F7": "Frontal alpha asym. F8−F7",
+    "eeg_alpha_posterieur_log": "Posterior alpha", "eeg_theta_frontal_log": "Frontal theta",
+    "eeg_theta_beta_ratio": "Theta/beta ratio", "ecg_hr_mean": "Heart rate",
+    "ecg_rmssd": "Heart RMSSD", "ecg_sdnn": "Heart SDNN", "gsr_tonic_mean": "Skin: tonic level",
+    "gsr_pics_par_min": "Skin: peaks per minute", "gsr_peaks_amplitude": "Skin: peak amplitude",
+    "resp_amplitude": "Respiration amplitude",
 }
 
 
@@ -257,14 +258,14 @@ def figure_2(imp: pd.DataFrame, chemin: Path, n_top: int = 12) -> None:
         for yy, (val, s) in enumerate(zip(d.shap, d.sens)):
             ax.text(val, yy, f"  {'↑' if s > 0 else '↓'}", va="center", fontsize=9, color="#374151")
         ax.set_title(cible.capitalize(), fontweight="bold")
-        ax.set_xlabel("importance SHAP moyenne |valeur|")
+        ax.set_xlabel("mean |SHAP value|")
         ax.grid(axis="x", color="#e5e7eb", lw=0.8)
         ax.set_axisbelow(True)
     from matplotlib.patches import Patch
-    fig.legend([Patch(color="#2a78d6"), Patch(color="#1baf7a")], ["EEG", "Corps"],
+    fig.legend([Patch(color="#2a78d6"), Patch(color="#1baf7a")], ["EEG", "Body"],
                loc="lower center", ncol=2, frameon=False, bbox_to_anchor=(0.5, -0.02))
-    fig.suptitle("Figure 2 · Mesures les plus utiles au meilleur modèle (LightGBM, EEG + corps, brut)\n"
-                 "↑ : une valeur plus haute pousse vers « note haute », ↓ : vers « note basse »",
+    fig.suptitle("Features the best model relies on (LightGBM, EEG + body, raw)\n"
+                 "↑: a higher value pushes towards a high rating, ↓: towards a low rating",
                  fontsize=11)
     fig.tight_layout(rect=(0, 0.04, 1, 0.96))
     fig.savefig(chemin, dpi=150, bbox_inches="tight")
