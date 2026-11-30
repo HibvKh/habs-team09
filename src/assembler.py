@@ -33,9 +33,11 @@ EEG = ["eeg_delta_log", "eeg_delta_rel", "eeg_theta_log", "eeg_theta_rel",
 # Pas de rythme respiratoire : les vidéos durent 10 s (1 à 3 respirations), il est
 # vide pour 99 % des vidéos. L'amplitude respiratoire le remplace.
 CORPS = ["ecg_hr_mean", "ecg_rmssd", "ecg_sdnn",
-         "gsr_tonic_mean", "gsr_peaks_count", "gsr_peaks_amplitude",
+         "gsr_tonic_mean", "gsr_pics_par_min", "gsr_peaks_amplitude",
          "resp_amplitude"]
 CONTROLE = ["eeg_n_electrodes_ecartees"]   # qualité du signal, pas une mesure à apprendre
+# Durée des segments (s) : vidéos coupées à 10 s, repos yeux ouverts de 30 s.
+DUREE_S = {"video": 10.0, "repos": 30.0}
 
 
 def colonnes(groupe: str = "eeg+corps", version: str = "brut") -> list[str]:
@@ -49,6 +51,9 @@ def assembler(dossier: Path) -> pd.DataFrame:
     if not fichiers:
         raise FileNotFoundError(f"aucun features_xxx_yyy.csv dans {dossier}")
     df = pd.concat([pd.read_csv(f) for f in fichiers], ignore_index=True)
+    # Un nombre de pics dépend de la durée (30 s de repos contre 10 s de vidéo) : on le
+    # ramène à un nombre par minute, sinon « vidéo − repos » compare des durées différentes.
+    df["gsr_pics_par_min"] = df["gsr_peaks_count"] / df["kind"].map(DUREE_S) * 60
     mesures = EEG + CORPS + CONTROLE
 
     repos = df[df["kind"] == "repos"].drop_duplicates(["participant_id", "day"])

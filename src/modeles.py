@@ -240,7 +240,7 @@ ETIQUETTES = {
     "eeg_alpha_posterieur_log": "Alpha postérieur", "eeg_theta_frontal_log": "Theta frontal",
     "eeg_theta_beta_ratio": "Rapport theta/bêta", "ecg_hr_mean": "Fréquence cardiaque",
     "ecg_rmssd": "Cœur RMSSD", "ecg_sdnn": "Cœur SDNN", "gsr_tonic_mean": "Peau : niveau de fond",
-    "gsr_peaks_count": "Peau : nombre de pics", "gsr_peaks_amplitude": "Peau : amplitude des pics",
+    "gsr_pics_par_min": "Peau : pics par minute", "gsr_peaks_amplitude": "Peau : amplitude des pics",
     "resp_amplitude": "Respiration : amplitude",
 }
 

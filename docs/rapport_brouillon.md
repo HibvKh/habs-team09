@@ -5,7 +5,7 @@
 > des idées sont déjà notées). **Abstract, 2.5, Résultats et légendes des figures (P4) : prêts.**
 > Tous les chiffres viennent de `resultats/*.csv` et de `python -m src.modeles`, sauf la
 > médiane, la corrélation et les classes des notes (3.1), qui viennent de
-> `notebooks/01_explorer_labels.ipynb`. « 50 % → 47 % », 3 % et 11 % : vérifiés le 30/11 avec
+> `notebooks/01_explorer_labels.ipynb`. « 50 % → 46 % », 3 % et 11 % : vérifiés le 30/11 (après passage du nombre de pics de sudation en pics par minute) avec
 > `python -m src.modeles ../data/resultats --controles` (`resultats/variance_personne.csv`).
 
 **Titre proposé :** *Le repos personnel aide-t-il à prédire la valence et l'arousal à partir de la
@@ -24,10 +24,10 @@ validation croisée par participant (GroupKFold, 5 plis), pour prédire une note
 pour la valence, 0,507 pour l'arousal) mais reste **faible** : meilleure AUC 0,536 ± 0,011 pour
 l'arousal (LightGBM, EEG + corps, brut) et 0,525 ± 0,012 pour la valence (régression logistique,
 EEG brut). La personnalisation par le repos **n'aide pas** : pour l'arousal, elle fait baisser
-l'AUC dans 8 combinaisons modèle × groupe sur 9 (−0,013 en moyenne ; la version brute gagne dans
-36 plis sur 45) ; pour la valence, l'effet est nul (−0,002 en moyenne ; 23 plis sur 45 en faveur
+l'AUC dans 8 combinaisons modèle × groupe sur 9 (−0,012 en moyenne ; la version brute gagne dans
+35 plis sur 45) ; pour la valence, l'effet est nul (0,000 en moyenne ; 26 plis sur 45 en faveur
 de la version personnalisée). Soustraire un seul repos de 30 s ne retire presque pas les
-différences entre personnes (part de la variance des mesures due à la personne : 50 % → 47 %) et
+différences entre personnes (part de la variance des mesures due à la personne : 50 % → 46 %) et
 ajoute le bruit de la référence. L'arousal s'appuie surtout sur le corps (peau, respiration, cœur)
 et l'alpha postérieur, la valence sur l'EEG. Avec 10 s de signal par vidéo, les différences entre
 personnes dominent le signal émotionnel ; une meilleure référence personnelle (plusieurs repos,
@@ -106,7 +106,8 @@ alpha postérieur, theta frontal, rapport theta/bêta. **13 mesures**.
 ### 2.4 Mesures du corps (P3)
 
 _(P3)_ Idées, d'après `src/features_corps.py` : ECG avec NeuroKit2 → fréquence cardiaque, RMSSD,
-SDNN (calculés dès 8 s) ; GSR → niveau de fond (tonique), nombre et amplitude des pics de sudation ;
+SDNN (calculés dès 8 s) ; GSR → niveau de fond (tonique), nombre de pics de sudation **par minute**
+(un nombre brut ne serait pas comparable entre 30 s de repos et 10 s de vidéo) et amplitude des pics ;
 respiration → amplitude. Le **rythme respiratoire a été retiré** : une vidéo de 10 s ne contient
 que 1 à 3 respirations, il manquait pour 99 % des vidéos. **7 mesures**.
 
@@ -159,24 +160,25 @@ combinaisons modèle × groupe au-dessus du seuil du hasard (0,508 valence, 0,50
 | Groupe | Valence brut | Valence personnalisé | Arousal brut | Arousal personnalisé |
 |---|---|---|---|---|
 | EEG seul | **0,525** (LR) | 0,522 (LightGBM) | 0,528 (LR) | 0,508 (RF) |
-| Corps seul | 0,510 (LR) | 0,519 (LR) | 0,522 (LightGBM) | 0,511 (LR) |
-| EEG + corps | 0,524 (LR) | 0,521 (LightGBM) | **0,536** (LightGBM) | 0,513 (LightGBM) |
+| Corps seul | 0,510 (LR) | 0,519 (LR) | 0,522 (LightGBM) | 0,513 (LR) |
+| EEG + corps | 0,524 (LR) | 0,525 (RF) | **0,536** (LightGBM) | 0,513 (LightGBM) |
 | Au-dessus du hasard | 7 / 9 | 6 / 9 | 8 / 9 | 5 / 9 |
 
 Les meilleurs scores sont **0,536 ± 0,011** pour l'arousal (LightGBM, EEG + corps, brut ;
 exactitude équilibrée 0,525) et **0,525 ± 0,012** pour la valence (régression logistique, EEG brut ;
-exactitude équilibrée 0,520). Ils dépassent le seuil du hasard, mais de 0,02 à 0,03 d'AUC
+exactitude équilibrée 0,520 ; Random Forest EEG + corps personnalisé fait jeu égal, 0,525 ± 0,011).
+Ils dépassent le seuil du hasard, mais de 0,02 à 0,03 d'AUC
 seulement : sur une vidéo d'une personne inconnue, le modèle se trompe presque une fois sur deux.
 Ces meilleurs scores sont un peu optimistes, car on retient le maximum de 36 combinaisons.
 
 ### 3.3 La personnalisation (vidéo − repos) n'améliore pas la prédiction
 
 * **Arousal** : la version personnalisée est moins bonne dans **8 combinaisons modèle × groupe
-  sur 9** (perte de −0,008 à −0,023 d'AUC, moyenne −0,013). La seule exception est la régression
-  logistique sur le corps (+0,009). Au total, la version brute gagne dans 36 plis sur 45 ; pour le
+  sur 9** (perte de −0,007 à −0,023 d'AUC, moyenne −0,012). La seule exception est la régression
+  logistique sur le corps (+0,011). Au total, la version brute gagne dans 35 plis sur 45 ; pour le
   meilleur modèle (LightGBM, EEG + corps), dans les 5 plis sur 5.
-* **Valence** : pas d'effet. Gain moyen −0,002, de −0,022 (régression logistique, EEG) à +0,009
-  (régression logistique, corps), et la version personnalisée gagne dans 23 plis sur 45, comme à
+* **Valence** : pas d'effet. Gain moyen 0,000, de −0,022 (régression logistique, EEG) à +0,009
+  (régression logistique, corps), et la version personnalisée gagne dans 26 plis sur 45, comme à
   pile ou face. Le sens dépend même du modèle : sur l'EEG, le delta aide légèrement les arbres
   (+0,007, 4 plis sur 5 pour LightGBM et Random Forest) mais fait perdre la régression logistique
   (−0,022, 0 pli sur 5).
@@ -186,7 +188,7 @@ aux 9 combinaisons, qui ne sont donc pas indépendantes, et 5 plis ne suffisent 
 significatif (5 sur 5 donne p = 0,06 au test du signe). La conclusion solide est donc :
 **aucun gain** de la personnalisation, et une **perte probable** pour l'arousal.
 
-**Contrôle.** La soustraction du repos fait seulement passer de **50 % à 47 %** la part de la
+**Contrôle.** La soustraction du repos fait seulement passer de **50 % à 46 %** la part de la
 variance des mesures due à la personne (moyenne des 20 mesures). La référence de 30 s n'enlève
 donc presque pas les différences entre personnes, ce qui était le but de la personnalisation.
 
@@ -196,7 +198,7 @@ donc presque pas les différences entre personnes, ce qui était le but de la pe
   et 0,522 pour le corps seul ; Random Forest 0,526 contre 0,520 et 0,513), mais pas la régression
   logistique (0,522 contre 0,528 pour l'EEG seul).
 * **Valence** : l'EEG porte l'essentiel du signal. Le **corps seul est au niveau du hasard ou
-  juste au-dessus** (0,496 à 0,519 ; 2 combinaisons sur 6 au-dessus du seuil).
+  juste au-dessus** (0,501 à 0,519 ; 2 combinaisons sur 6 au-dessus du seuil).
 * **Les modèles non linéaires n'aident pas beaucoup** : la régression logistique est aussi bonne
   que LightGBM et Random Forest à ± 0,015 près, ce qui est attendu avec des effets aussi faibles.
 

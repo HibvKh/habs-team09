@@ -25,7 +25,7 @@ brouillon du rapport, [`docs/rapport_brouillon.md`](docs/rapport_brouillon.md).
 |---|---|---|
 | Lire les .bdf, découper 1 repos de 30 s (yeux ouverts) par jour + 1 segment de 10 s par vidéo notée | [`src/donnees.py`](src/donnees.py) | P1 |
 | 13 mesures EEG (bandes, asymétrie alpha frontale…) | [`src/features_eeg.py`](src/features_eeg.py) | P2 |
-| 7 mesures du corps (cœur, peau, respiration) | [`src/features_corps.py`](src/features_corps.py) | P3 |
+| 7 mesures du corps (cœur, peau, respiration ; pics de sudation par minute calculés dans `assembler.py`) | [`src/features_corps.py`](src/features_corps.py) | P3 |
 | Calcul sur tous les participants (serveur HABS, par tranches) | [`process.py`](process.py) | P1 |
 | Un tableau par vidéo : brut + repos + delta | [`src/assembler.py`](src/assembler.py) | P1 |
 | GroupKFold par participant, 3 modèles, hasard par permutations, SHAP, figures | [`src/modeles.py`](src/modeles.py) | P4 |

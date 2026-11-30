@@ -33,8 +33,8 @@ ecg_sdnn,brut,0.3857888756819739
 ecg_sdnn,delta,0.385168128959595
 gsr_tonic_mean,brut,0.7365773765493141
 gsr_tonic_mean,delta,0.5783293956026914
-gsr_peaks_count,brut,0.19167386499692995
-gsr_peaks_count,delta,0.653183396134014
+gsr_pics_par_min,brut,0.19167386499693004
+gsr_pics_par_min,delta,0.30755611316314135
 gsr_peaks_amplitude,brut,0.043278363264005124
 gsr_peaks_amplitude,delta,0.11802612368011597
 resp_amplitude,brut,0.6926455932265592
